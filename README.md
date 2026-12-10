@@ -68,6 +68,6 @@ From the project directory, run:
 python3 'main with pygame.py'
 ```
 
-The program first searches for a micro:bit and connects to it. After connecting, it opens the configured gamepad device and prints its name. Move the left stick to control movement: up sends `w`, down sends `s`, left sends `a`, and right sends `d`. Returning the stick to the center sends `stop`. The active on-screen button appears pressed, with a dark fill and yellow border. Diagonal movement uses the direction of the axis moved furthest. A small dead zone around the center prevents stick drift from triggering movement.
+The program first searches for a micro:bit and connects to it. A gamepad is optional: if it or the evdev library is unavailable, use the on-screen buttons with the mouse. If a gamepad is connected at startup, the program opens it and prints its name. Move the left stick to control movement: up sends `w`, down sends `s`, left sends `a`, and right sends `d`. Returning the stick to the center sends `stop`. The active on-screen button appears pressed, with a dark fill and yellow border. Diagonal movement uses the direction of the axis moved furthest. A small dead zone around the center prevents stick drift from triggering movement. Restart the program after connecting or reconnecting a gamepad.
 
 If pairing fails, check that the controller is in pairing mode and is not connected to another device. If the gamepad cannot be opened, check its event path and your input-device permissions.

@@ -34,20 +34,24 @@ async def main():
             os.environ.setdefault("SDL_VIDEODRIVER", "kmsdrm")
 
         import pygame
-        from evdev import InputDevice, ecodes
 
-        # Open the paired gamepad's Linux input device.
+        # The gamepad and its evdev dependency are optional.
+        gamepad = None
+        axis_info = {}
         try:
+            from evdev import InputDevice, ecodes
+
             gamepad = InputDevice("/dev/input/event5")
             axis_info = {axis: gamepad.absinfo(axis) for axis in (ecodes.ABS_X, ecodes.ABS_Y)}
             if any(info is None or info.max <= info.min for info in axis_info.values()):
-                gamepad.close()
-                print("Gamepad does not expose usable left-stick axes")
-                return
+                raise ValueError("device does not expose usable left-stick axes")
             print(f"Gamepad connected: {gamepad.name} ({gamepad.path})")
-        except OSError as error:
-            print(f"Could not open gamepad /dev/input/event5: {error}")
-            return
+        except (ImportError, OSError, ValueError) as error:
+            if gamepad is not None:
+                gamepad.close()
+                gamepad = None
+            axis_info = {}
+            print(f"Gamepad unavailable: {error}. Continuing with mouse controls.")
 
         # Initialize only the modules we use (no audio).
         pygame.display.init()
