@@ -125,6 +125,10 @@ async def main():
         message2 = "fisk"
         stick = {axis: 0.0 for axis in axis_info}
         dead_zone = 0.2
+        keyboard_commands = {
+            pygame.K_w: "w", pygame.K_a: "a", pygame.K_s: "s",
+            pygame.K_d: "d", pygame.K_SPACE: "stop",
+        }
         while running:
             mouse_pos = pygame.mouse.get_pos()
             stick_changed = False
@@ -159,6 +163,8 @@ async def main():
                         running = False
                     if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
                         running = False
+                    if event.type == pygame.KEYDOWN and event.key in keyboard_commands:
+                        message = keyboard_commands[event.key]
                     if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                             if button1_rect.collidepoint(mouse_pos):
                                     message = "w"
