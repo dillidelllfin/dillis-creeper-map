@@ -35,6 +35,24 @@ async def main():
 
         import pygame
 
+        # The gamepad and its evdev dependency are optional.
+        gamepad = None
+        axis_info = {}
+        try:
+            from evdev import InputDevice, ecodes
+
+            gamepad = InputDevice("/dev/input/event5")
+            axis_info = {axis: gamepad.absinfo(axis) for axis in (ecodes.ABS_X, ecodes.ABS_Y)}
+            if any(info is None or info.max <= info.min for info in axis_info.values()):
+                raise ValueError("device does not expose usable left-stick axes")
+            print(f"Gamepad connected: {gamepad.name} ({gamepad.path})")
+        except (ImportError, OSError, ValueError) as error:
+            if gamepad is not None:
+                gamepad.close()
+                gamepad = None
+            axis_info = {}
+            print(f"Gamepad unavailable: {error}. Continuing with mouse controls.")
+
         # Initialize only the modules we use (no audio).
         pygame.display.init()
         pygame.font.init()
@@ -105,8 +123,37 @@ async def main():
         running = True
         message = "fisk"
         message2 = "fisk"
+        stick = {axis: 0.0 for axis in axis_info}
+        dead_zone = 0.2
         while running:
             mouse_pos = pygame.mouse.get_pos()
+            stick_changed = False
+            if gamepad is not None:
+                try:
+                    for input_event in gamepad.read():
+                        if input_event.type == ecodes.EV_ABS and input_event.code in axis_info:
+                            info = axis_info[input_event.code]
+                            stick[input_event.code] = max(-1.0, min(1.0,
+                                2 * (input_event.value - info.min) / (info.max - info.min) - 1))
+                            stick_changed = True
+                except BlockingIOError:
+                    pass
+                except OSError as error:
+                    print(f"Gamepad disconnected: {error}")
+                    gamepad.close()
+                    gamepad = None
+                    stick_changed = False
+                    message = "stop"
+
+            if stick_changed:
+                x, y = stick[ecodes.ABS_X], stick[ecodes.ABS_Y]
+                if max(abs(x), abs(y)) < dead_zone:
+                    message = "stop"
+                elif abs(y) >= abs(x):
+                    message = "w" if y < 0 else "s"
+                else:
+                    message = "a" if x < 0 else "d"
+
             for event in pygame.event.get():
                     if event.type == pygame.QUIT:
                         running = False
@@ -130,25 +177,20 @@ async def main():
             if current_screen == "main":
                     screen.blit(main_image, main_image_rect)
             
-                    color1 = button1_hover if button1_rect.collidepoint(mouse_pos) else button1_color
-                    pygame.draw.rect(screen, color1, button1_rect, border_radius=10)
-                    screen.blit(button1_text, button1_text_rect)
-            
-                    color2 = button2_hover if button2_rect.collidepoint(mouse_pos) else button2_color
-                    pygame.draw.rect(screen, color2, button2_rect, border_radius=10)
-                    screen.blit(button2_text, button2_text_rect)
-
-                    color3 = button3_hover if button3_rect.collidepoint(mouse_pos) else button3_color
-                    pygame.draw.rect(screen, color3, button3_rect, border_radius=10)
-                    screen.blit(button3_text, button3_text_rect)
-
-                    color4 = button4_hover if button4_rect.collidepoint(mouse_pos) else button4_color
-                    pygame.draw.rect(screen, color4, button4_rect, border_radius=10)
-                    screen.blit(button4_text, button4_text_rect)
-
-                    color5 = button5_hover if button5_rect.collidepoint(mouse_pos) else button5_color
-                    pygame.draw.rect(screen, color5, button5_rect, border_radius=10)
-                    screen.blit(button5_text, button5_text_rect)
+                    buttons = (
+                        ("w", button1_rect, button1_color, button1_hover, button1_text, button1_text_rect),
+                        ("s", button2_rect, button2_color, button2_hover, button2_text, button2_text_rect),
+                        ("d", button3_rect, button3_color, button3_hover, button3_text, button3_text_rect),
+                        ("a", button4_rect, button4_color, button4_hover, button4_text, button4_text_rect),
+                        ("stop", button5_rect, button5_color, button5_hover, button5_text, button5_text_rect),
+                    )
+                    for command, rect, normal, hover, text, text_rect in buttons:
+                        pressed = message == command
+                        color = (30, 80, 55) if pressed else (hover if rect.collidepoint(mouse_pos) else normal)
+                        pygame.draw.rect(screen, color, rect, border_radius=10)
+                        if pressed:
+                            pygame.draw.rect(screen, (255, 220, 0), rect, width=5, border_radius=10)
+                        screen.blit(text, text_rect.move(0, 3) if pressed else text_rect)
             
             pygame.display.flip()
             await asyncio.sleep(1 / 60)
@@ -162,6 +204,8 @@ async def main():
                 print("Sent:", message)
                 message2 = message
 
+        if gamepad is not None:
+            gamepad.close()
         pygame.quit()
 
 asyncio.run(main())
