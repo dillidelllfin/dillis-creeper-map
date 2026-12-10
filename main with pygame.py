@@ -108,36 +108,23 @@ async def main():
         while running:
             mouse_pos = pygame.mouse.get_pos()
             for event in pygame.event.get():
-                if event.type == pygame.QUIT:
-                    running = False
-                elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-                    running = False
-
-                pos = None
-                if event.type == pygame.FINGERDOWN:
-                    width, height = screen.get_size()
-                    pos = (
-                        max(0, min(width - 1, int(event.x * width))),
-                        max(0, min(height - 1, int(event.y * height))),
-                    )
-                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                    # Touch is handled above; ignore duplicate mouse events.
-                    if not getattr(event, "touch", False):
-                        pos = event.pos
-
-                if pos is not None:
-                    for rect, command in (
-                        (button1_rect, "w"),
-                        (button2_rect, "s"),
-                        (button3_rect, "d"),
-                        (button4_rect, "a"),
-                        (button5_rect, "stop"),
-                    ):
-                        if rect.collidepoint(pos):
-                            message = command
-                            print("Pressed:", command, flush=True)
-                            break
-
+                    if event.type == pygame.QUIT:
+                        running = False
+                    if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                        running = False
+                    if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                            if button1_rect.collidepoint(mouse_pos):
+                                    message = "w"
+                            elif button2_rect.collidepoint(mouse_pos):
+                                    message = "s"
+                            elif button3_rect.collidepoint(mouse_pos):
+                                    message = "d"
+                            elif button4_rect.collidepoint(mouse_pos):
+                                    message = "a"
+                            elif button5_rect.collidepoint(mouse_pos):
+                                    message = "stop"
+                            
+            
             screen.fill((255, 255, 255))
             
             if current_screen == "main":
