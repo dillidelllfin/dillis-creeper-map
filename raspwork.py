@@ -1,128 +1,49 @@
-"""Control a micro:bit with grid BFS pathfinding, mouse clicks, and an evdev Xbox controller."""
+"""Control a micro:bit with grid BFS pathfinding, touch/mouse clicks, and a pygame joystick."""
 
 import asyncio
 from collections import deque
-import os
-import sys
 
 from bleak import BleakClient, BleakScanner
-
-try:
-    from evdev import InputDevice, ecodes
-except ImportError:
-    InputDevice = None
-    ecodes = None
+import pygame
 
 
 UART_RX = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
-GAMEPAD_PATH = "/dev/input/event5"
 STICK_DEADZONE = 0.65
 FRAME_RATE = 60
 
-# Must be set before importing pygame on Raspberry Pi without X11/Wayland.
-if sys.platform.startswith("linux") and not (
-    os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")
-):
-    os.environ.setdefault("SDL_VIDEODRIVER", "kmsdrm")
-
-import pygame
+# Standard Xbox controller button indices in pygame.joystick (may vary slightly by device/driver).
+XBOX_BTN_A = 0
+XBOX_BTN_X = 2
+XBOX_BTN_Y = 3
 
 
 def open_display(width, height):
     pygame.display.init()
     pygame.font.init()
 
-    flags = pygame.FULLSCREEN
-    if pygame.display.get_driver().lower() == "kmsdrm":
-        os.environ.setdefault("SDL_RENDER_DRIVER", "opengles2")
-        flags |= pygame.SCALED
-
     try:
-        screen = pygame.display.set_mode((width, height), flags)
+        screen = pygame.display.set_mode((width, height))
     except pygame.error as exc:
-        print("Fullscreen KMSDRM mode failed, falling back to native desktop size:", exc)
+        print("Requested display size failed, falling back to desktop size:", exc)
         screen_size = pygame.display.get_desktop_sizes()[0]
-        screen = pygame.display.set_mode(screen_size, flags)
+        screen = pygame.display.set_mode(screen_size)
 
     pygame.display.set_caption("Robot")
     print("Active driver and screen size:", pygame.display.get_driver(), screen.get_size())
     return screen
 
 
-def open_gamepad():
-    if InputDevice is None:
-        print("Gamepad unavailable: evdev is not installed. Continuing with mouse.")
-        return None, {}
-
-    gamepad = None
-    axis_info = {}
-    try:
-        gamepad = InputDevice(GAMEPAD_PATH)
-        for axis in (ecodes.ABS_X, ecodes.ABS_Y):
-            info = gamepad.absinfo(axis)
-            if info is None or info.max <= info.min:
-                raise ValueError("device does not expose usable left-stick axes")
-            axis_info[axis] = info
-    except (OSError, ValueError) as error:
-        if gamepad is not None:
-            gamepad.close()
-        print(f"Gamepad unavailable: {error}. Continuing with mouse.")
-        return None, {}
-
-    print(f"Gamepad connected: {gamepad.name} ({gamepad.path})")
-    return gamepad, axis_info
-
-
-def read_gamepad(gamepad, axis_info, stick, stick_was_deflected):
-    """Return (switch_delta, activate_selected, emergency_stop, new_stick_deflected)."""
-    switch_delta = 0
-    activate_selected = False
-    emergency_stop = False
-
-    y_codes = {
-        code
-        for code in (
-            getattr(ecodes, "BTN_NORTH", None),
-            getattr(ecodes, "BTN_Y", None),
-        )
-        if code is not None
-    }
-    activate_codes = {
-        code
-        for code in (
-            getattr(ecodes, "BTN_SOUTH", None),
-            getattr(ecodes, "BTN_A", None),
-            getattr(ecodes, "BTN_WEST", None),
-            getattr(ecodes, "BTN_X", None),
-        )
-        if code is not None
-    }
-
-    try:
-        for event in gamepad.read():
-            if event.type == ecodes.EV_ABS and event.code in axis_info:
-                info = axis_info[event.code]
-                position = 2 * (event.value - info.min) / (info.max - info.min) - 1
-                stick[event.code] = max(-1.0, min(1.0, position))
-
-                if event.code == ecodes.ABS_X:
-                    x = stick[ecodes.ABS_X]
-                    if abs(x) >= STICK_DEADZONE:
-                        if not stick_was_deflected:
-                            switch_delta += 1 if x > 0 else -1
-                            stick_was_deflected = True
-                    else:
-                        stick_was_deflected = False
-
-            elif event.type == ecodes.EV_KEY and event.value == 1:
-                if event.code in y_codes:
-                    emergency_stop = True
-                elif event.code in activate_codes:
-                    activate_selected = True
-    except BlockingIOError:
-        pass
-
-    return switch_delta, activate_selected, emergency_stop, stick_was_deflected
+def init_joysticks():
+    pygame.joystick.init()
+    joysticks = []
+    for idx in range(pygame.joystick.get_count()):
+        js = pygame.joystick.Joystick(idx)
+        js.init()
+        joysticks.append(js)
+        print(f"Joystick connected [{idx}]: {js.get_name()}")
+    if not joysticks:
+        print("No joystick detected by pygame. Continuing with touch/mouse.")
+    return joysticks
 
 
 async def main():
@@ -136,10 +57,6 @@ async def main():
     if not device:
         print("Micro:bit not found!")
         return
-
-    gamepad, axis_info = open_gamepad()
-    stick = {axis: 0.0 for axis in axis_info}
-    stick_was_deflected = False
 
     async with BleakClient(device) as client:
         print("Connected!")
@@ -173,6 +90,7 @@ async def main():
         robot_direction = "idle"
 
         screen = open_display(WIDTH, HEIGHT)
+        joysticks = init_joysticks()
         clock = pygame.time.Clock()
 
         # --------------------------------
@@ -351,46 +269,57 @@ async def main():
 
         running = True
         emergency_stop = False
+        stick_was_deflected = False
         message = "stop"
         message2 = "fisk"
 
         try:
             while running:
                 # --------------------------------
-                # Gamepad events (evdev)
+                # Pygame & Joystick events
                 # --------------------------------
 
-                if gamepad is not None:
-                    try:
-                        (
-                            switch_delta,
-                            activate_selected,
-                            emergency_stop,
-                            stick_was_deflected,
-                        ) = read_gamepad(
-                            gamepad,
-                            axis_info,
-                            stick,
-                            stick_was_deflected,
-                        )
-                        if emergency_stop:
+                for event in pygame.event.get():
+                    if event.type == pygame.QUIT:
+                        running = False
+
+                    elif event.type == pygame.JOYDEVICEADDED:
+                        joysticks = init_joysticks()
+
+                    elif event.type == pygame.JOYDEVICEREMOVED:
+                        joysticks = init_joysticks()
+
+                    elif event.type == pygame.JOYAXISMOTION and event.axis == 0:
+                        x = event.value
+                        if abs(x) >= STICK_DEADZONE:
+                            if not stick_was_deflected:
+                                delta = 1 if x > 0 else -1
+                                selected_button = (
+                                    selected_button + delta
+                                ) % len(buttons_data)
+                                print("Selected button:", selected_button)
+                                stick_was_deflected = True
+                        else:
+                            stick_was_deflected = False
+
+                    elif event.type == pygame.JOYBUTTONDOWN:
+                        if event.button == XBOX_BTN_Y:
                             moving = False
                             path = []
                             message = "stop"
+                            emergency_stop = True
                             running = False
                             print("EMERGENCY STOP (Y pressed) - exiting script.")
-                        else:
-                            if switch_delta != 0:
-                                selected_button = (
-                                    selected_button + switch_delta
-                                ) % len(buttons_data)
-                                print("Selected button:", selected_button)
-                            if activate_selected:
-                                start_target_movement(buttons_data[selected_button])
-                    except OSError as error:
-                        print(f"Gamepad disconnected: {error}")
-                        gamepad.close()
-                        gamepad = None
+                            break
+                        elif event.button in (XBOX_BTN_A, XBOX_BTN_X):
+                            start_target_movement(buttons_data[selected_button])
+
+                    elif event.type == pygame.MOUSEBUTTONDOWN:
+                        for idx, btn in enumerate(buttons_data):
+                            if btn["rect"].collidepoint(event.pos):
+                                selected_button = idx
+                                start_target_movement(btn)
+                                break
 
                 if not running and emergency_stop:
                     try:
@@ -403,21 +332,6 @@ async def main():
                     except Exception as exc:
                         print("Failed to send emergency stop:", exc)
                     break
-
-                # --------------------------------
-                # Pygame events
-                # --------------------------------
-
-                for event in pygame.event.get():
-                    if event.type == pygame.QUIT:
-                        running = False
-
-                    if event.type == pygame.MOUSEBUTTONDOWN:
-                        for idx, btn in enumerate(buttons_data):
-                            if btn["rect"].collidepoint(event.pos):
-                                selected_button = idx
-                                start_target_movement(btn)
-                                break
 
                 # --------------------------------
                 # Robot movement
@@ -613,8 +527,6 @@ async def main():
                 await asyncio.sleep(1 / FRAME_RATE)
                 clock.tick(60)
         finally:
-            if gamepad is not None:
-                gamepad.close()
             pygame.quit()
 
 
