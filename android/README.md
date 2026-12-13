@@ -1,67 +1,58 @@
 # micro:bit robot controller for Android
 
-On a Xiaomi Pad 5 running HyperOS 1.0.6 / Android 13, use GitSync to get the project, Pydroid 3 to run [chrome_controller.py](chrome_controller.py), and Chrome to control the robot over Bluetooth. You need internet access to download or update the project. The controller runs locally on the tablet.
+Use this guide for both controllers on the Xiaomi Pad 5 running HyperOS 1.0.6 / Android 13. **`/CREEPER` is the repository folder in the tablet's internal storage.** Both scripts are named `controller.py`, so check the parent folder when opening one in Pydroid 3.
 
-## Install the apps
+| Choose a version | Open in Pydroid 3 | Bluetooth connection |
+| --- | --- | --- |
+| [Chrome instructions](chrome/README.md) | `/CREEPER/android/chrome/controller.py` | Google Chrome |
+| [Pygame instructions](pygame/README.md) | `/CREEPER/android/pygame/controller.py` | Dillis BLE companion |
 
-Install or update these apps from Google Play.
+Both versions work offline once installed. Pygame also has a **Demo** mode for trying the controls without a robot.
 
-- [GitSync](https://play.google.com/store/apps/details?id=com.viscouspot.gitsync) by ViscousPotential
-- [Pydroid 3](https://play.google.com/store/apps/details?id=ru.iiec.pydroid3)
-- [Google Chrome](https://play.google.com/store/apps/details?id=com.android.chrome)
+## Get the project onto the tablet
 
-The script uses Python's standard library. You can skip installing extra Python packages.
+Install [Pydroid 3](https://play.google.com/store/apps/details?id=ru.iiec.pydroid3) and [GitSync](https://play.google.com/store/apps/details?id=com.viscouspot.gitsync) from Google Play. If GitSync already manages `/CREEPER`, [pull the latest files](#get-updates) and skip the clone.
 
-## Get the project with GitSync
-
-Clone the repository once. If you already have a GitSync copy, skip to [Get updates](#get-updates).
-
-1. Open **GitSync** and choose **Client Mode** during setup. When Android asks for [All files access](https://gitsync.viscouspotenti.al/wiki/all-files-access), review the permission and enable it so GitSync can write the project files.
-2. Choose **GitHub** and tap **OAuth**. Sign in through the browser with an account that can access the repository. Return to GitSync and fill in the author details if prompted.
-3. Choose **Clone remote repository** and select **dillidelllfin/dillis-creeper-map**. If GitSync asks for the repository URL, paste this address.
+1. In File Manager, create an empty folder named `CREEPER` at the top of internal storage.
+2. Open GitSync, choose **Client Mode** and review the [Android storage permission](https://gitsync.viscouspotenti.al/wiki/all-files-access) so GitSync can write the project files.
+3. Select **GitHub → OAuth** and sign in. Choose **Clone remote repository** and select `dillidelllfin/dillis-creeper-map`. If GitSync asks for the URL, paste the following address.
 
    ```text
    https://github.com/dillidelllfin/dillis-creeper-map.git
    ```
 
-4. Choose **Nested clone** and select **Documents** in the tablet's internal storage. GitSync creates a folder named `dillis-creeper-map` inside it. If prompted to choose a branch, select `main`.
-5. Wait for the clone to finish. In the tablet's file manager, open `Documents/dillis-creeper-map/android/`. Look for `chrome_controller.py` and `your_image.gif`. Keep the image beside the script to display the original background.
+4. Choose **Direct clone** and select the empty `/CREEPER` folder. Choose `main` if prompted. This puts `android` directly inside `/CREEPER`. If GitSync asks to overwrite existing files, cancel and check the destination.
+5. Once the clone finishes, check that `/CREEPER/android/` contains `chrome`, `pygame` and this README.
 
-## Run the controller
+For a USB transfer, copy the **contents** of the repository into `/CREEPER`. Include `/CREEPER/your_image.gif` for the Pygame background.
 
-1. Turn on Bluetooth on the tablet. Power on the micro:bit with the robot program running. Disconnect any PC or Raspberry Pi already connected to the board. The robot program must have the [Bluetooth UART service](https://makecode.microbit.org/reference/bluetooth/start-uart-service) enabled.
-2. In **Pydroid 3**, tap the folder icon, choose **Open**, and select `Documents/dillis-creeper-map/android/chrome_controller.py`. Allow access to the folder if prompted.
-3. Tap **▶ Run**. When the address appears, leave the script running and switch to **Chrome** on the same tablet.
-4. Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Bookmark this page for next time.
-5. Tap **Connect**, allow Chrome to access **Nearby devices** if asked, and select your **BBC micro:bit**. Follow any pairing prompts. Wait for the page to show **Connected to** and the board's name.
+## Before driving
 
-**For the first test, lift the wheels off the ground.** Hold **Forward** briefly and release it. Check that the wheels stop. A Bluetooth failure can prevent the stop command from arriving, so the robot program should also [stop the motors when Bluetooth disconnects](https://makecode.microbit.org/reference/bluetooth/on-bluetooth-disconnected).
+1. Turn on Bluetooth on the tablet. For an optional Xbox controller, pair it in Android Bluetooth settings and center the left stick.
+2. Power on the micro:bit with the robot program running. It must provide the [Bluetooth UART service](https://makecode.microbit.org/reference/bluetooth/start-uart-service). Disconnect any other controller, PC or Raspberry Pi using the board.
+3. **Lift the wheels off the ground for the first test.** Follow the [Chrome guide](chrome/README.md) or the [Pygame guide](pygame/README.md) to connect. In Pydroid 3, use the folder icon → **Open** to select the script, allow folder access if prompted, then tap **▶ Run**.
+4. Briefly hold **Forward** and release it. Check that the wheels stop before putting the robot down. The robot firmware should also [stop the motors when Bluetooth disconnects](https://makecode.microbit.org/reference/bluetooth/on-bluetooth-disconnected) because a lost link can prevent the stop command from arriving.
+
+## Controls
 
 | Input | Move | Stop |
 | --- | --- | --- |
-| Touchscreen | Hold a direction button | Release it or tap **STOP** |
+| Touchscreen | Hold a direction | Release, slide off the button or tap **Stop** |
 | Keyboard | Hold **W**, **A**, **S** or **D** | Release the key or press **Space** |
 | Xbox controller | Move the left stick | Center the stick |
 
-For an Xbox controller, pair it in Android Bluetooth settings, open the controller page in Chrome, press a gamepad button and center the stick. Chrome must recognize the gamepad as a standard controller.
-
-When finished, tap **STOP**, then **Disconnect**. Stop the script in Pydroid 3. The next time you want to drive, run the script again before opening the bookmark.
-
 ## Get updates
 
-1. On the PC, commit the changes and push them to the repository's `main` branch. GitSync can only download files that have reached GitHub.
-2. On the tablet, disconnect the robot, stop the script and close the file in Pydroid 3.
-3. In GitSync, open **dillis-creeper-map** on `main`. Select **Pull Changes** in [Client Mode](https://gitsync.viscouspotenti.al/wiki/sync-options/in-app/client-mode) or **Download Changes** in [Sync Mode](https://gitsync.viscouspotenti.al/wiki/sync-options/in-app/sync-mode). Both download updates without uploading tablet edits.
-4. After the update finishes, reopen `android/chrome_controller.py` from the same folder in Pydroid 3. Tap **▶ Run**, reload the page in Chrome and tap **Connect**.
+1. On the PC, commit the changes and push them to GitHub's `main` branch.
+2. On the tablet, stop the robot, disconnect and close the script in Pydroid 3.
+3. In GitSync, select the repository at `/CREEPER` on `main`. Tap **Pull Changes** in [Client Mode](https://gitsync.viscouspotenti.al/wiki/sync-options/in-app/client-mode) or **Download Changes** in [Sync Mode](https://gitsync.viscouspotenti.al/wiki/sync-options/in-app/sync-mode). Both download updates without uploading tablet edits.
+4. Reopen the script from the correct folder using the table above. Follow the version guide to reconnect. If the Pygame APK changed, [install the updated companion](pygame/README.md#update-the-companion) first.
 
 ## Troubleshooting
 
 | Problem | What to check |
 | --- | --- |
-| The script is missing | Check that `android/chrome_controller.py` appears on the [GitHub main branch](https://github.com/dillidelllfin/dillis-creeper-map/tree/main/android). If it only exists on the PC, commit and push it, then pull again. |
-| GitSync blocks the update | Check for uncommitted tablet edits or a merge conflict. Back up edits you want to keep before resolving them. **Force Pull** and **Download + Overwrite** can erase local changes. |
-| Chrome cannot load the page | Check that one copy of the script is running in Pydroid 3 and that the address starts with `http://` and ends in `:8765/`. |
-| **Connect** is unavailable or the board is missing | Open the page in Chrome. Check Bluetooth, Chrome's **Nearby devices** permission and whether another device is connected to the board. |
-| The board connects but the wheels do not move | Check that the robot reads `w#`, `a#`, `s#`, `d#` and `stop#` over Bluetooth UART. The controller sends a direction once per change and sends `stop#` on connection and release. |
-
-The controller has been tested in desktop Chrome with simulated Bluetooth. Testing on the physical tablet and robot is still pending.
+| A file is missing | Compare `/CREEPER/android/` with the [Android folder on GitHub](https://github.com/dillidelllfin/dillis-creeper-map/tree/main/android). GitSync only receives files pushed to GitHub. Check whether the clone created an extra folder inside `/CREEPER`. |
+| GitSync blocks the update | Back up local edits and resolve any conflicts. **Force Pull** and **Download + Overwrite** can erase tablet changes. |
+| The board is missing | Check Bluetooth, the active app's **Nearby devices** permission and whether another controller is connected. |
+| The board connects but the robot does not move | Check that the firmware reads `w#`, `a#`, `s#`, `d#` and `stop#` from Bluetooth UART. Both versions send a direction when it changes and `stop#` on connection and release. |
