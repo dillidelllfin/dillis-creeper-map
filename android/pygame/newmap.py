@@ -5,7 +5,7 @@ from collections import deque
 
 import pygame
 
-from controller import BACK, PAUSE, connect, draw, layout
+from controller import BACK, PAUSE, connect, draw, layout, load_background
 
 
 STICK_DEADZONE = 0.65
@@ -27,13 +27,14 @@ def tap_position(event, screen):
 
 def choose_connection(screen, clock):
     # Reuse the working Android controller's keypad and Dillis BLE handshake.
-    view = layout(screen, None, False)
+    image = load_background()
+    view = layout(screen, image, False)
     pin = ""
     prompt = "Enter the 4-digit Dillis BLE code"
     status = prompt
     while True:
         if screen.get_size() != view[0].get_size():
-            view = layout(screen, None, False)
+            view = layout(screen, image, False)
         draw(screen, view, status, None)
         for event in pygame.event.get():
             if event.type == pygame.QUIT or (event.type == pygame.KEYDOWN and event.key in BACK):

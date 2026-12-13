@@ -24,7 +24,7 @@ Install [Pydroid 3](https://play.google.com/store/apps/details?id=ru.iiec.pydroi
 4. Choose **Direct clone** and select the empty `/CREEPER` folder. Choose `main` if prompted. This puts `android` directly inside `/CREEPER`. If GitSync asks to overwrite existing files, cancel and check the destination.
 5. Once the clone finishes, check that `/CREEPER/android/` contains `chrome`, `pygame` and this README.
 
-For a USB transfer, copy the **contents** of the repository into `/CREEPER`. Include `/CREEPER/your_image.gif` for the Pygame background.
+For a USB transfer, copy the **contents** of the repository into `/CREEPER`. Keep the [Pygame background](pygame/background.gif) at `/CREEPER/android/pygame/background.gif`.
 
 ## Before driving
 
