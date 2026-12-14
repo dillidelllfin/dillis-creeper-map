@@ -352,8 +352,8 @@ def main():
 
             if rt_snap_mode:
                 map_row, map_col = robot_row, robot_col
-                status = "RT tile snap control"
-                print("RT held - snapping robot between map tiles.")
+                status = "RT tile snap control (signals muted)"
+                print("RT held - snapping robot between map tiles (signals muted).")
             elif manual_override:
                 status = "LT manual control (map frozen)"
                 print("LT held - manual stick mode active (map frozen).")
@@ -498,9 +498,7 @@ def main():
                             best_mag = mag
                             best_axis = ax
 
-                    if best_axis is None:
-                        message = "stop"
-                    else:
+                    if best_axis is not None:
                         val = stick_axes[best_axis]
                         next_row, next_col = robot_row, robot_col
                         if best_axis in (LEFT_STICK_Y, RIGHT_STICK_Y):
@@ -523,9 +521,7 @@ def main():
                             and 0 <= next_col < COLS
                             and grid[next_row][next_col] == 0
                         )
-                        if not in_bounds_and_open:
-                            message = "stop"
-                        elif current_time - last_manual_step_time >= MANUAL_STEP_DELAY:
+                        if in_bounds_and_open and current_time - last_manual_step_time >= MANUAL_STEP_DELAY:
                             robot_direction = desired_dir
                             robot_row = next_row
                             robot_col = next_col
@@ -533,7 +529,7 @@ def main():
                             map_col = robot_col
                             message = cmd
                             last_manual_step_time = current_time
-                            print(f"RT tile snap -> ({map_row}, {map_col}), cmd={message}")
+                            print(f"RT tile snap -> ({map_row}, {map_col}) [no signal sent]")
 
                 elif manual_override:
                     # Pick the strongest deflected axis across left and right sticks.
@@ -701,7 +697,7 @@ def main():
 
                 pygame.display.flip()
 
-                if client is not None:
+                if client is not None and not rt_snap_mode:
                     if select.select([client], [], [], 0)[0]:
                         raise ConnectionError("Dillis BLE disconnected")
                     if message != message2 or current_time - last_send >= 350:
@@ -709,7 +705,7 @@ def main():
                         packet = message + "#" if message != message2 else ".#"
                         client.sendall(packet.encode("ascii"))
                         last_send = current_time
-                if message != message2:
+                if message != message2 and not rt_snap_mode:
                     print(mode, message)
                     message2 = message
 
