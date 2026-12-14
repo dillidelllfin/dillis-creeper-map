@@ -8,7 +8,7 @@ import pygame
 
 
 STICK_DEADZONE = 0.65
-MANUAL_STEP_DELAY = 350  # milliseconds between manual stick steps
+MANUAL_STEP_DELAY = 1000  # milliseconds between manual stick steps
 FRAME_RATE = 60
 
 # Standard Xbox controller button indices in pygame.joystick (may vary slightly by device/driver).
@@ -17,6 +17,9 @@ XBOX_BTN_X = 2
 XBOX_BTN_Y = 3
 RIGHT_STICK_X = 2
 RIGHT_STICK_Y = 3
+ROTATE_TIME = 1030
+DRIVE_TIME = 1000
+MOVE_DELAY = 1000
 
 
 def tap_position(event, screen):
@@ -142,8 +145,7 @@ def main():
         manual_override = False
         saved_target = None
 
-        # Time between each robot movement
-        MOVE_DELAY = 400  # milliseconds
+        # Time between each robot movement  # milliseconds
 
         last_move_time = 0
         last_manual_step_time = 0
@@ -429,20 +431,21 @@ def main():
                             desired_dir = "right"
                             next_col += 1
 
-                    if desired_dir and current_time - last_manual_step_time >= MANUAL_STEP_DELAY:
-                        if (
+                    if desired_dir:
+                        in_bounds_and_open = (
                             0 <= next_row < ROWS
                             and 0 <= next_col < COLS
                             and grid[next_row][next_col] == 0
-                        ):
+                        )
+                        if not in_bounds_and_open:
+                            message = "stop"
+                        elif current_time - last_manual_step_time >= MANUAL_STEP_DELAY:
                             message = turn_command_for(robot_direction, desired_dir)
                             robot_direction = desired_dir
                             robot_row = next_row
                             robot_col = next_col
                             last_manual_step_time = current_time
                             print(f"Manual step -> ({robot_row}, {robot_col}), cmd={message}")
-                        else:
-                            message = "stop"
 
                 if turn_until and current_time >= turn_until:
                     turn_until = 0
@@ -488,9 +491,9 @@ def main():
                                     message = "w"
 
                                 if message in ("a", "d"):
-                                    turn_until = current_time + 5000
+                                    turn_until = current_time + ROTATE_TIME
                                 else:
-                                    drive_until = current_time + 1000
+                                    drive_until = current_time + DRIVE_TIME
 
                                 robot_row = new_row
                                 robot_col = new_col
