@@ -354,8 +354,9 @@ def main():
 
             if rt_snap_mode:
                 map_row, map_col = robot_row, robot_col
-                status = "RT continuous snap (signals muted)"
-                print("RT held - continuous tile snapping active (signals muted).")
+                message = "stop"
+                status = "RT continuous snap (sending stop)"
+                print("RT held - continuous tile snapping active (sending stop).")
             elif manual_override:
                 status = "LT manual control (map frozen)"
                 print("LT held - manual stick mode active (map frozen).")
@@ -492,6 +493,7 @@ def main():
                 current_time = pygame.time.get_ticks()
 
                 if rt_snap_mode:
+                    message = "stop"
                     best_axis = None
                     best_mag = 0.0
                     for ax, val in stick_axes.items():
@@ -505,17 +507,17 @@ def main():
                         next_row, next_col = robot_row, robot_col
                         if best_axis in (LEFT_STICK_Y, RIGHT_STICK_Y):
                             if val < 0:
-                                desired_dir, cmd = "up", "w"
+                                desired_dir = "up"
                                 next_row -= 1
                             else:
-                                desired_dir, cmd = "down", "s"
+                                desired_dir = "down"
                                 next_row += 1
                         else:
                             if val < 0:
-                                desired_dir, cmd = "left", "a"
+                                desired_dir = "left"
                                 next_col -= 1
                             else:
-                                desired_dir, cmd = "right", "d"
+                                desired_dir = "right"
                                 next_col += 1
 
                         in_bounds_and_open = (
@@ -529,9 +531,8 @@ def main():
                             robot_col = next_col
                             map_row = robot_row
                             map_col = robot_col
-                            message = cmd
                             last_rt_step_time = current_time
-                            print(f"RT continuous snap -> ({map_row}, {map_col}) [no signal sent]")
+                            print(f"RT continuous snap -> ({map_row}, {map_col}) [sending stop]")
 
                 elif manual_override:
                     # Pick the strongest deflected axis across left and right sticks.
@@ -699,7 +700,7 @@ def main():
 
                 pygame.display.flip()
 
-                if client is not None and not rt_snap_mode:
+                if client is not None:
                     if select.select([client], [], [], 0)[0]:
                         raise ConnectionError("Dillis BLE disconnected")
                     if message != message2 or current_time - last_send >= 350:
@@ -707,7 +708,7 @@ def main():
                         packet = message + "#" if message != message2 else ".#"
                         client.sendall(packet.encode("ascii"))
                         last_send = current_time
-                if message != message2 and not rt_snap_mode:
+                if message != message2:
                     print(mode, message)
                     message2 = message
 
