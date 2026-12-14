@@ -41,6 +41,15 @@ def stick_command(x, y, dead_zone=0.2):
     return "a" if x < 0 else "d"
 
 
+def load_background():
+    """Load the optional GIF beside the Pygame scripts after display setup."""
+    path = Path(__file__).resolve().with_name("background.gif")
+    try:
+        return pygame.image.load(str(path)).convert()
+    except (OSError, pygame.error):
+        return None
+
+
 def layout(screen, image, driving):
     """Scale the original button layout to the actual SDL surface."""
     width, height = screen.get_size()
@@ -103,15 +112,7 @@ def main():
     screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
     pygame.display.set_caption("micro:bit remote")
     clock = pygame.time.Clock()
-    try:
-        # Prefer an optional local override, then use the project's original GIF.
-        folder = Path(__file__).resolve().parent
-        path = folder / "your_image.gif"
-        if not path.is_file():
-            path = folder.parent.parent / "your_image.gif"
-        image = pygame.image.load(str(path)).convert()
-    except (OSError, pygame.error):
-        image = None  # The controls work without the optional background.
+    image = load_background()
 
     client = gamepad = owner = None
     driving = stick_ready = False

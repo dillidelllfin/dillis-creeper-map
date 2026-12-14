@@ -29,7 +29,7 @@ Dillis BLE keeps the Bluetooth connection open while Pygame is on screen. It use
 | Symptom | What to do |
 | --- | --- |
 | Pydroid reports `No module named pygame` | Install `pygame` through Pydroid's Pip menu on the tablet. |
-| The background is solid blue | Check [the project GIF](../../your_image.gif) at `/CREEPER/your_image.gif`. An optional `your_image.gif` beside the Pygame script takes priority. Pygame displays the [first frame](https://www.pygame.org/docs/ref/image.html) only. |
+| The background is solid blue | Check that [background.gif](background.gif) is at `/CREEPER/android/pygame/background.gif`, beside `controller.py` and `newmap.py`. The controller and map keypad display the [first frame](https://www.pygame.org/docs/ref/image.html) only. |
 | The scan is empty | The scan looks for a name containing `micro` for 20 seconds. See [Bluetooth troubleshooting](../README.md#troubleshooting). |
 | The board appears but no code arrives | Check pairing and the UART service. The board must accept writes to `6e400003-b5a3-f393-e0a9-e50e24dcca9e`. |
 | The code is rejected or the link closes | Tap **Disconnect** in Dillis BLE and scan again. Five incorrect attempts end the session. If HyperOS stops Dillis BLE when switching apps, check its background battery settings. |
