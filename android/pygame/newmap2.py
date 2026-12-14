@@ -8,7 +8,7 @@ import pygame
 
 
 STICK_DEADZONE = 0.65
-TRIGGER_DEADZONE = 0.35
+TRIGGER_DEADZONE = 0.75
 MANUAL_STEP_DELAY = 1000  # milliseconds between manual stick steps
 FRAME_RATE = 60
 
@@ -21,7 +21,7 @@ LEFT_STICK_X = 0
 LEFT_STICK_Y = 1
 RIGHT_STICK_X = 2
 RIGHT_STICK_Y = 3
-LT_TRIGGER_AXES = (2, 5)  # Common trigger axis indices across SDL/Android mappings
+LT_TRIGGER_AXES = (5,)  # Avoid axis 2 so RIGHT_STICK_X = 2 does not trigger LT
 ROTATE_TIME = 1030
 DRIVE_TIME = 1000
 MOVE_DELAY = 1000
@@ -92,8 +92,10 @@ def init_joysticks():
 
 
 def is_trigger_held(value):
-    # Handles both [-1.0 .. +1.0] (rest at -1.0) and [0.0 .. +1.0] (rest at 0.0) triggers.
-    return ((value + 1.0) / 2.0) >= TRIGGER_DEADZONE if value < 0.0 else value >= TRIGGER_DEADZONE
+    # Unpressed triggers typically rest around -1.0 (SDL) or 0.0 (Android).
+    if value <= -0.5 or value <= 0.05:
+        return False
+    return value >= TRIGGER_DEADZONE
 
 
 def main():
