@@ -9,7 +9,8 @@ import pygame
 
 STICK_DEADZONE = 0.65
 TRIGGER_DEADZONE = 0.75
-MANUAL_STEP_DELAY = 1000  # milliseconds between manual stick steps
+MANUAL_STEP_DELAY = 1000  # milliseconds between LT manual stick steps
+RT_STEP_DELAY = 150  # milliseconds between continuous RT tile steps
 FRAME_RATE = 60
 
 # Standard Xbox controller button/axis indices in pygame.joystick (may vary by device/driver).
@@ -172,6 +173,7 @@ def main():
 
         last_move_time = 0
         last_manual_step_time = 0
+        last_rt_step_time = 0
         stick_axes = {
             LEFT_STICK_X: 0.0,
             LEFT_STICK_Y: 0.0,
@@ -352,8 +354,8 @@ def main():
 
             if rt_snap_mode:
                 map_row, map_col = robot_row, robot_col
-                status = "RT tile snap control (signals muted)"
-                print("RT held - snapping robot between map tiles (signals muted).")
+                status = "RT continuous snap (signals muted)"
+                print("RT held - continuous tile snapping active (signals muted).")
             elif manual_override:
                 status = "LT manual control (map frozen)"
                 print("LT held - manual stick mode active (map frozen).")
@@ -521,15 +523,15 @@ def main():
                             and 0 <= next_col < COLS
                             and grid[next_row][next_col] == 0
                         )
-                        if in_bounds_and_open and current_time - last_manual_step_time >= MANUAL_STEP_DELAY:
+                        if in_bounds_and_open and current_time - last_rt_step_time >= RT_STEP_DELAY:
                             robot_direction = desired_dir
                             robot_row = next_row
                             robot_col = next_col
                             map_row = robot_row
                             map_col = robot_col
                             message = cmd
-                            last_manual_step_time = current_time
-                            print(f"RT tile snap -> ({map_row}, {map_col}) [no signal sent]")
+                            last_rt_step_time = current_time
+                            print(f"RT continuous snap -> ({map_row}, {map_col}) [no signal sent]")
 
                 elif manual_override:
                     # Pick the strongest deflected axis across left and right sticks.
