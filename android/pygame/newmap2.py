@@ -124,11 +124,13 @@ def main():
         ]
 
         # --------------------------------
-        # Robot
+        # Robot & Map Display Position
         # --------------------------------
 
         robot_row = 1
         robot_col = 1
+        map_row = robot_row
+        map_col = robot_col
 
         # --------------------------------
         # Target (Default)
@@ -269,7 +271,9 @@ def main():
         def start_target_movement(btn):
             nonlocal target_row, target_col, path, moving, last_move_time, status
             nonlocal message, turn_until, drive_until, manual_override, saved_target
+            nonlocal map_row, map_col
             manual_override = False
+            map_row, map_col = robot_row, robot_col
             saved_target = (btn["target_row"], btn["target_col"])
             target_row = btn["target_row"]
             target_col = btn["target_col"]
@@ -333,6 +337,7 @@ def main():
                         right_stick = {RIGHT_STICK_X: 0.0, RIGHT_STICK_Y: 0.0}
                         if manual_override:
                             manual_override = False
+                            map_row, map_col = robot_row, robot_col
                             message = "stop"
 
                     elif event.type == pygame.JOYAXISMOTION:
@@ -363,11 +368,12 @@ def main():
                                     saved_target = (target_row, target_col)
                                 moving = False
                                 path = []
-                                status = "Manual stick control"
+                                status = "Manual stick control (map frozen)"
                                 print("Paused auto movement for manual stick control.")
 
                             elif not stick_active and manual_override:
                                 manual_override = False
+                                map_row, map_col = robot_row, robot_col
                                 message = "stop"
                                 if saved_target is not None and (robot_row, robot_col) != saved_target:
                                     resumed_path = find_path((robot_row, robot_col), saved_target)
@@ -497,6 +503,8 @@ def main():
 
                                 robot_row = new_row
                                 robot_col = new_col
+                                map_row = robot_row
+                                map_col = robot_col
                         else:
                             moving = False
                             saved_target = None
@@ -532,7 +540,7 @@ def main():
                             1,
                         )
 
-                if target_row >= 0 and target_col >= 0:
+                if target_row >= 0 and target_col >= 0 and not manual_override:
                     pygame.draw.rect(
                         screen,
                         "blue",
@@ -548,8 +556,8 @@ def main():
                     screen,
                     "red",
                     (
-                        robot_col * CELL_SIZE + 5,
-                        robot_row * CELL_SIZE + 5,
+                        map_col * CELL_SIZE + 5,
+                        map_row * CELL_SIZE + 5,
                         CELL_SIZE - 10,
                         CELL_SIZE - 10,
                     ),
@@ -570,9 +578,9 @@ def main():
                     text = pygame.transform.smoothscale(text, (width, text.get_height() * width // text.get_width()))
                 display.blit(text, text.get_rect(midright=(stop_rect.left - 12, stop_rect.centery)))
 
-                if path:
+                if path and not manual_override:
                     for row, col in path:
-                        if row == robot_row and col == robot_col:
+                        if row == map_row and col == map_col:
                             continue
 
                         pygame.draw.circle(
