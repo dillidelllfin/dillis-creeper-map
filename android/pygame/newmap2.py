@@ -8,15 +8,20 @@ import pygame
 
 
 STICK_DEADZONE = 0.65
+TRIGGER_DEADZONE = 0.35
 MANUAL_STEP_DELAY = 1000  # milliseconds between manual stick steps
 FRAME_RATE = 60
 
-# Standard Xbox controller button indices in pygame.joystick (may vary slightly by device/driver).
+# Standard Xbox controller button/axis indices in pygame.joystick (may vary by device/driver).
 XBOX_BTN_A = 0
 XBOX_BTN_X = 2
 XBOX_BTN_Y = 3
+XBOX_BTN_LT = 4  # Fallback button index if LT reports as a button
+LEFT_STICK_X = 0
+LEFT_STICK_Y = 1
 RIGHT_STICK_X = 2
 RIGHT_STICK_Y = 3
+LT_TRIGGER_AXES = (2, 5)  # Common trigger axis indices across SDL/Android mappings
 ROTATE_TIME = 1030
 DRIVE_TIME = 1000
 MOVE_DELAY = 1000
@@ -86,6 +91,11 @@ def init_joysticks():
     return joysticks
 
 
+def is_trigger_held(value):
+    # Handles both [-1.0 .. +1.0] (rest at -1.0) and [0.0 .. +1.0] (rest at 0.0) triggers.
+    return ((value + 1.0) / 2.0) >= TRIGGER_DEADZONE if value < 0.0 else value >= TRIGGER_DEADZONE
+
+
 def main():
     pygame.display.init()
     pygame.font.init()
@@ -145,13 +155,21 @@ def main():
 
         moving = False
         manual_override = False
+        lt_held = False
+        lt_axis_held = False
+        lt_button_held = False
         saved_target = None
 
         # Time between each robot movement  # milliseconds
 
         last_move_time = 0
         last_manual_step_time = 0
-        right_stick = {RIGHT_STICK_X: 0.0, RIGHT_STICK_Y: 0.0}
+        stick_axes = {
+            LEFT_STICK_X: 0.0,
+            LEFT_STICK_Y: 0.0,
+            RIGHT_STICK_X: 0.0,
+            RIGHT_STICK_Y: 0.0,
+        }
 
         # The path the robot will follow
         path = []
@@ -297,6 +315,44 @@ def main():
                 status = "No path to target!"
                 print(status)
 
+        def sync_lt_state():
+            nonlocal lt_held, manual_override, moving, path, saved_target
+            nonlocal message, turn_until, drive_until, status, map_row, map_col
+            new_lt_held = lt_axis_held or lt_button_held
+            if new_lt_held == lt_held:
+                return
+            lt_held = new_lt_held
+
+            if lt_held:
+                manual_override = True
+                turn_until = drive_until = 0
+                if moving and target_row >= 0 and target_col >= 0:
+                    saved_target = (target_row, target_col)
+                moving = False
+                path = []
+                message = "stop"
+                status = "LT manual control (map frozen)"
+                print("LT held - manual stick mode active (map frozen).")
+            else:
+                manual_override = False
+                map_row, map_col = robot_row, robot_col
+                message = "stop"
+                if saved_target is not None and (robot_row, robot_col) != saved_target:
+                    resumed_path = find_path((robot_row, robot_col), saved_target)
+                    if resumed_path:
+                        target_row, target_col = saved_target
+                        path = resumed_path
+                        moving = True
+                        last_move_time = pygame.time.get_ticks()
+                        status = f"Go to ({target_row}, {target_col})"
+                        print("LT released - resuming BFS path.")
+                    else:
+                        saved_target = None
+                        status = "Select a target"
+                else:
+                    saved_target = None
+                    status = "Select a target"
+
         # --------------------------------
         # Game loop
         # --------------------------------
@@ -334,14 +390,25 @@ def main():
                             return
                         joysticks = init_joysticks()
                         stick_was_deflected = False
-                        right_stick = {RIGHT_STICK_X: 0.0, RIGHT_STICK_Y: 0.0}
-                        if manual_override:
-                            manual_override = False
-                            map_row, map_col = robot_row, robot_col
-                            message = "stop"
+                        lt_axis_held = False
+                        lt_button_held = False
+                        stick_axes = {
+                            LEFT_STICK_X: 0.0,
+                            LEFT_STICK_Y: 0.0,
+                            RIGHT_STICK_X: 0.0,
+                            RIGHT_STICK_Y: 0.0,
+                        }
+                        sync_lt_state()
 
                     elif event.type == pygame.JOYAXISMOTION:
-                        if event.axis == 0:
+                        if event.axis in stick_axes:
+                            stick_axes[event.axis] = event.value
+
+                        if event.axis in LT_TRIGGER_AXES:
+                            lt_axis_held = is_trigger_held(event.value)
+                            sync_lt_state()
+
+                        if not lt_held and event.axis == LEFT_STICK_X:
                             x = event.value
                             if abs(x) >= STICK_DEADZONE:
                                 if not stick_was_deflected:
@@ -354,48 +421,20 @@ def main():
                             else:
                                 stick_was_deflected = False
 
-                        elif event.axis in (RIGHT_STICK_X, RIGHT_STICK_Y):
-                            right_stick[event.axis] = event.value
-                            stick_active = (
-                                abs(right_stick[RIGHT_STICK_X]) >= STICK_DEADZONE
-                                or abs(right_stick[RIGHT_STICK_Y]) >= STICK_DEADZONE
-                            )
-
-                            if stick_active and not manual_override:
-                                manual_override = True
-                                turn_until = drive_until = 0
-                                if moving and target_row >= 0 and target_col >= 0:
-                                    saved_target = (target_row, target_col)
-                                moving = False
-                                path = []
-                                status = "Manual stick control (map frozen)"
-                                print("Paused auto movement for manual stick control.")
-
-                            elif not stick_active and manual_override:
-                                manual_override = False
-                                map_row, map_col = robot_row, robot_col
-                                message = "stop"
-                                if saved_target is not None and (robot_row, robot_col) != saved_target:
-                                    resumed_path = find_path((robot_row, robot_col), saved_target)
-                                    if resumed_path:
-                                        target_row, target_col = saved_target
-                                        path = resumed_path
-                                        moving = True
-                                        last_move_time = pygame.time.get_ticks()
-                                        status = f"Go to ({target_row}, {target_col})"
-                                        print("Stick released - resuming BFS path.")
-                                    else:
-                                        saved_target = None
-                                        status = "Select a target"
-                                else:
-                                    saved_target = None
-                                    status = "Select a target"
-
                     elif event.type == pygame.JOYBUTTONDOWN:
-                        if event.button == XBOX_BTN_Y:
-                            return
-                        elif event.button in (XBOX_BTN_A, XBOX_BTN_X):
-                            start_target_movement(buttons_data[selected_button])
+                        if event.button == XBOX_BTN_LT:
+                            lt_button_held = True
+                            sync_lt_state()
+                        elif not lt_held:
+                            if event.button == XBOX_BTN_Y:
+                                return
+                            elif event.button in (XBOX_BTN_A, XBOX_BTN_X):
+                                start_target_movement(buttons_data[selected_button])
+
+                    elif event.type == pygame.JOYBUTTONUP:
+                        if event.button == XBOX_BTN_LT:
+                            lt_button_held = False
+                            sync_lt_state()
 
                     else:
                         pos = tap_position(event, display)
@@ -416,42 +455,28 @@ def main():
                 current_time = pygame.time.get_ticks()
 
                 if manual_override:
-                    rx = right_stick[RIGHT_STICK_X]
-                    ry = right_stick[RIGHT_STICK_Y]
-                    desired_dir = None
-                    next_row, next_col = robot_row, robot_col
+                    # Pick the strongest deflected axis across left and right sticks.
+                    best_axis = None
+                    best_mag = 0.0
+                    for ax, val in stick_axes.items():
+                        mag = abs(val)
+                        if mag >= STICK_DEADZONE and mag > best_mag:
+                            best_mag = mag
+                            best_axis = ax
 
-                    # Choose the stronger axis so diagonal pushes map cleanly to one cell.
-                    if abs(ry) >= abs(rx) and abs(ry) >= STICK_DEADZONE:
-                        if ry < 0:
-                            desired_dir = "up"
-                            next_row -= 1
+                    if best_axis is None:
+                        message = "stop"
+                    else:
+                        val = stick_axes[best_axis]
+                        if best_axis in (LEFT_STICK_Y, RIGHT_STICK_Y):
+                            cmd = "w" if val < 0 else "s"
                         else:
-                            desired_dir = "down"
-                            next_row += 1
-                    elif abs(rx) >= STICK_DEADZONE:
-                        if rx < 0:
-                            desired_dir = "left"
-                            next_col -= 1
-                        else:
-                            desired_dir = "right"
-                            next_col += 1
+                            cmd = "a" if val < 0 else "d"
 
-                    if desired_dir:
-                        in_bounds_and_open = (
-                            0 <= next_row < ROWS
-                            and 0 <= next_col < COLS
-                            and grid[next_row][next_col] == 0
-                        )
-                        if not in_bounds_and_open:
-                            message = "stop"
-                        elif current_time - last_manual_step_time >= MANUAL_STEP_DELAY:
-                            message = turn_command_for(robot_direction, desired_dir)
-                            robot_direction = desired_dir
-                            robot_row = next_row
-                            robot_col = next_col
+                        if current_time - last_manual_step_time >= MANUAL_STEP_DELAY:
+                            message = cmd
                             last_manual_step_time = current_time
-                            print(f"Manual step -> ({robot_row}, {robot_col}), cmd={message}")
+                            print(f"LT manual cmd={message} (axis {best_axis})")
 
                 if turn_until and current_time >= turn_until:
                     turn_until = 0
