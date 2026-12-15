@@ -667,6 +667,8 @@ def main():
                                     active_step = (new_row, new_col, new_direction)
                                     message = turns[0]
                                     turn_until = current_time + ROTATE_TIME
+                                    if message == "d":
+                                        turn_until = current_time + ROTATE_TIME
                                     print(f"Direction changed: {old_direction} -> {new_direction}, turns={turns}")
                                 else:
                                     robot_direction = new_direction
