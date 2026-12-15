@@ -294,6 +294,10 @@ def main():
                 ("left", "down"),
                 ("down", "right"),
                 ("right", "up"),
+                ("up", "down"),
+                ("down", "up"),
+                ("left", "right"),
+                ("right", "left"),
             ]:
                 return "a"
             return "w"
@@ -435,7 +439,6 @@ def main():
                     elif event.type == pygame.JOYAXISMOTION:
                         if event.axis in stick_axes:
                             if event.axis not in stick_rest and abs(event.value) > 0.5:
-                                # Capture unmoved axes that rest near +/-1.0 instead of 0.0.
                                 stick_rest[event.axis] = event.value
                             elif event.axis not in stick_rest:
                                 stick_rest[event.axis] = 0.0
