@@ -7,10 +7,10 @@ from controller import BACK, PAUSE, connect, draw, layout, load_background
 import pygame
 
 
-STICK_DEADZONE = 0.45
-STICK_MOVE_DELTA = 0.20  # Minimum movement away from an axis's resting value
-TRIGGER_DEADZONE = 0.55
-MANUAL_STEP_DELAY = 200  # milliseconds between LT manual stick steps
+STICK_DEADZONE = 0.80
+STICK_MOVE_DELTA = 0.35  # Minimum movement away from an axis's resting value
+TRIGGER_DEADZONE = 0.75
+MANUAL_STEP_DELAY = 200  # milliseconds between manual/bumper command refreshes
 RT_STEP_DELAY = 150  # milliseconds between continuous RT tile steps
 FRAME_RATE = 60
 
@@ -18,6 +18,8 @@ FRAME_RATE = 60
 XBOX_BTN_A = 0
 XBOX_BTN_X = 2
 XBOX_BTN_Y = 3
+XBOX_BTN_LB = (4, 9)
+XBOX_BTN_RB = (5, 10)
 XBOX_BTN_LT = 4  # Fallback button index if LT reports as a button
 XBOX_BTN_RT = 5  # Fallback button index if RT reports as a button
 LEFT_STICK_X = 0
@@ -168,6 +170,8 @@ def main():
         rt_held = False
         rt_axis_held = False
         rt_button_held = False
+        lb_held = False
+        rb_held = False
         saved_target = None
         pending_turns = []
         active_step = None
@@ -438,6 +442,8 @@ def main():
                         lt_button_held = False
                         rt_axis_held = False
                         rt_button_held = False
+                        lb_held = False
+                        rb_held = False
                         stick_axes = {
                             LEFT_STICK_X: 0.0,
                             LEFT_STICK_Y: 0.0,
@@ -452,7 +458,6 @@ def main():
                             if event.axis not in stick_rest:
                                 stick_rest[event.axis] = val if abs(val) > 0.5 else 0.0
                             elif abs(val - stick_rest[event.axis]) < 0.12:
-                                # Gently track slow drift near rest without locking in spikes.
                                 stick_rest[event.axis] = 0.8 * stick_rest[event.axis] + 0.2 * val
                             stick_axes[event.axis] = val
 
@@ -478,7 +483,11 @@ def main():
                                 stick_was_deflected = False
 
                     elif event.type == pygame.JOYBUTTONDOWN:
-                        if event.button == XBOX_BTN_LT:
+                        if event.button in XBOX_BTN_LB:
+                            lb_held = True
+                        elif event.button in XBOX_BTN_RB:
+                            rb_held = True
+                        elif event.button == XBOX_BTN_LT:
                             lt_button_held = True
                             sync_trigger_states()
                         elif event.button == XBOX_BTN_RT:
@@ -491,7 +500,11 @@ def main():
                                 start_target_movement(buttons_data[selected_button])
 
                     elif event.type == pygame.JOYBUTTONUP:
-                        if event.button == XBOX_BTN_LT:
+                        if event.button in XBOX_BTN_LB:
+                            lb_held = False
+                        elif event.button in XBOX_BTN_RB:
+                            rb_held = False
+                        elif event.button == XBOX_BTN_LT:
                             lt_button_held = False
                             sync_trigger_states()
                         elif event.button == XBOX_BTN_RT:
@@ -560,8 +573,18 @@ def main():
                             last_rt_step_time = current_time
                             print(f"RT continuous snap -> ({map_row}, {map_col}) [sending stop]")
 
+                elif lb_held or rb_held:
+                    moving = False
+                    path = []
+                    pending_turns = []
+                    active_step = None
+                    turn_until = drive_until = 0
+                    message = "a" if lb_held else "d"
+                    if current_time - last_manual_step_time >= MANUAL_STEP_DELAY:
+                        last_manual_step_time = current_time
+                        print(f"Bumper rotate cmd={message}")
+
                 elif manual_override:
-                    # Pick the strongest deflected axis that has moved away from rest.
                     best_axis = None
                     best_mag = 0.0
                     for ax, val in stick_axes.items():
@@ -585,6 +608,9 @@ def main():
                         if current_time - last_manual_step_time >= MANUAL_STEP_DELAY:
                             last_manual_step_time = current_time
                             print(f"LT manual cmd={message} (axis {best_axis}, val={val:.2f})")
+
+                elif not moving and message in ("a", "d") and not (lb_held or rb_held):
+                    message = "stop"
 
                 if turn_until and current_time >= turn_until:
                     turn_until = 0
