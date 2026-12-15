@@ -617,6 +617,7 @@ def main():
                     if pending_turns:
                         next_turn = pending_turns.pop(0)
                         message = next_turn
+                        message2 = None
                         turn_until = current_time + ROTATE_TIME
                         print(f"Queued rotation step: {message}")
                     elif active_step is not None:
