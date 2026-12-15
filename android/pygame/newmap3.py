@@ -7,7 +7,8 @@ from controller import BACK, PAUSE, connect, draw, layout, load_background
 import pygame
 
 
-STICK_DEADZONE = 0.65
+STICK_DEADZONE = 0.80
+STICK_MOVE_DELTA = 0.35  # Minimum movement away from an axis's resting value
 TRIGGER_DEADZONE = 0.75
 MANUAL_STEP_DELAY = 1000  # milliseconds between LT manual stick steps
 RT_STEP_DELAY = 150  # milliseconds between continuous RT tile steps
@@ -180,6 +181,7 @@ def main():
             RIGHT_STICK_X: 0.0,
             RIGHT_STICK_Y: 0.0,
         }
+        stick_rest = {}
 
         # The path the robot will follow
         path = []
@@ -410,12 +412,14 @@ def main():
 
                     elif event.type == pygame.JOYDEVICEADDED:
                         joysticks = init_joysticks()
+                        stick_rest.clear()
 
                     elif event.type == pygame.JOYDEVICEREMOVED:
                         if moving:
                             return
                         joysticks = init_joysticks()
                         stick_was_deflected = False
+                        stick_rest.clear()
                         lt_axis_held = False
                         lt_button_held = False
                         rt_axis_held = False
@@ -430,6 +434,11 @@ def main():
 
                     elif event.type == pygame.JOYAXISMOTION:
                         if event.axis in stick_axes:
+                            if event.axis not in stick_rest and abs(event.value) > 0.5:
+                                # Capture unmoved axes that rest near +/-1.0 instead of 0.0.
+                                stick_rest[event.axis] = event.value
+                            elif event.axis not in stick_rest:
+                                stick_rest[event.axis] = 0.0
                             stick_axes[event.axis] = event.value
 
                         if event.axis in LT_TRIGGER_AXES:
@@ -497,8 +506,10 @@ def main():
                     best_axis = None
                     best_mag = 0.0
                     for ax, val in stick_axes.items():
+                        rest = stick_rest.get(ax, 0.0)
+                        moved_from_rest = abs(val - rest) >= STICK_MOVE_DELTA
                         mag = abs(val)
-                        if mag >= STICK_DEADZONE and mag > best_mag:
+                        if moved_from_rest and mag >= STICK_DEADZONE and mag > best_mag:
                             best_mag = mag
                             best_axis = ax
 
@@ -535,12 +546,14 @@ def main():
                             print(f"RT continuous snap -> ({map_row}, {map_col}) [sending stop]")
 
                 elif manual_override:
-                    # Pick the strongest deflected axis across left and right sticks.
+                    # Pick the strongest deflected axis that has moved away from rest.
                     best_axis = None
                     best_mag = 0.0
                     for ax, val in stick_axes.items():
+                        rest = stick_rest.get(ax, 0.0)
+                        moved_from_rest = abs(val - rest) >= STICK_MOVE_DELTA
                         mag = abs(val)
-                        if mag >= STICK_DEADZONE and mag > best_mag:
+                        if moved_from_rest and mag >= STICK_DEADZONE and mag > best_mag:
                             best_mag = mag
                             best_axis = ax
 
@@ -556,7 +569,7 @@ def main():
                         if current_time - last_manual_step_time >= MANUAL_STEP_DELAY:
                             message = cmd
                             last_manual_step_time = current_time
-                            print(f"LT manual cmd={message} (axis {best_axis})")
+                            print(f"LT manual cmd={message} (axis {best_axis}, val={val:.2f}, axes={stick_axes})")
 
                 if turn_until and current_time >= turn_until:
                     turn_until = 0
