@@ -7,10 +7,10 @@ from controller import BACK, PAUSE, connect, draw, layout, load_background
 import pygame
 
 
-STICK_DEADZONE = 0.80
-STICK_MOVE_DELTA = 0.35  # Minimum movement away from an axis's resting value
-TRIGGER_DEADZONE = 0.75
-MANUAL_STEP_DELAY = 1000  # milliseconds between LT manual stick steps
+STICK_DEADZONE = 0.45
+STICK_MOVE_DELTA = 0.20  # Minimum movement away from an axis's resting value
+TRIGGER_DEADZONE = 0.55
+MANUAL_STEP_DELAY = 200  # milliseconds between LT manual stick steps
 RT_STEP_DELAY = 150  # milliseconds between continuous RT tile steps
 FRAME_RATE = 60
 
@@ -169,6 +169,8 @@ def main():
         rt_axis_held = False
         rt_button_held = False
         saved_target = None
+        pending_turns = []
+        active_step = None
 
         # Time between each robot movement  # milliseconds
 
@@ -279,35 +281,41 @@ def main():
 
             return found_path
 
-        def turn_command_for(old_dir, new_dir):
+        def turn_commands_for(old_dir, new_dir):
             if old_dir == "idle" or new_dir == old_dir:
-                return "w"
+                return []
             if (old_dir, new_dir) in [
                 ("up", "right"),
                 ("right", "down"),
                 ("down", "left"),
                 ("left", "up"),
             ]:
-                return "d"
+                return ["d"]
             if (old_dir, new_dir) in [
                 ("up", "left"),
                 ("left", "down"),
                 ("down", "right"),
                 ("right", "up"),
+            ]:
+                return ["a"]
+            if (old_dir, new_dir) in [
                 ("up", "down"),
                 ("down", "up"),
                 ("left", "right"),
                 ("right", "left"),
             ]:
-                return "a"
-            return "w"
+                # Two 90-degree rotation steps for a 180-degree reversal.
+                return ["a", "a"]
+            return []
 
         def start_target_movement(btn):
             nonlocal target_row, target_col, path, moving, last_move_time, status
             nonlocal message, turn_until, drive_until, manual_override, rt_snap_mode, saved_target
-            nonlocal map_row, map_col
+            nonlocal map_row, map_col, pending_turns, active_step
             manual_override = False
             rt_snap_mode = False
+            pending_turns = []
+            active_step = None
             map_row, map_col = robot_row, robot_col
             saved_target = (btn["target_row"], btn["target_col"])
             target_row = btn["target_row"]
@@ -335,7 +343,7 @@ def main():
         def sync_trigger_states():
             nonlocal lt_held, rt_held, manual_override, rt_snap_mode
             nonlocal moving, path, saved_target, message, turn_until, drive_until
-            nonlocal status, map_row, map_col
+            nonlocal status, map_row, map_col, pending_turns, active_step
 
             new_lt = lt_axis_held or lt_button_held
             new_rt = rt_axis_held or rt_button_held
@@ -352,6 +360,8 @@ def main():
                     saved_target = (target_row, target_col)
                 moving = False
                 path = []
+                pending_turns = []
+                active_step = None
                 turn_until = drive_until = 0
                 message = "stop"
 
@@ -393,8 +403,8 @@ def main():
         message = "stop"
         message2 = None
         last_send = 0
-        # Preserve the original 5 s turn and 1 s drive times without blocking
-        # Android events or the companion's 1.5 s socket timeout.
+        # Preserve the original turn and drive times without blocking
+        # Android events or the companion's socket timeout.
         turn_until = 0
         drive_until = 0
 
@@ -438,11 +448,13 @@ def main():
 
                     elif event.type == pygame.JOYAXISMOTION:
                         if event.axis in stick_axes:
-                            if event.axis not in stick_rest and abs(event.value) > 0.5:
-                                stick_rest[event.axis] = event.value
-                            elif event.axis not in stick_rest:
-                                stick_rest[event.axis] = 0.0
-                            stick_axes[event.axis] = event.value
+                            val = event.value
+                            if event.axis not in stick_rest:
+                                stick_rest[event.axis] = val if abs(val) > 0.5 else 0.0
+                            elif abs(val - stick_rest[event.axis]) < 0.12:
+                                # Gently track slow drift near rest without locking in spikes.
+                                stick_rest[event.axis] = 0.8 * stick_rest[event.axis] + 0.2 * val
+                            stick_axes[event.axis] = val
 
                         if event.axis in LT_TRIGGER_AXES:
                             lt_axis_held = is_trigger_held(event.value)
@@ -569,17 +581,30 @@ def main():
                         else:
                             cmd = "a" if val < 0 else "d"
 
+                        message = cmd
                         if current_time - last_manual_step_time >= MANUAL_STEP_DELAY:
-                            message = cmd
                             last_manual_step_time = current_time
-                            print(f"LT manual cmd={message} (axis {best_axis}, val={val:.2f}, axes={stick_axes})")
+                            print(f"LT manual cmd={message} (axis {best_axis}, val={val:.2f})")
 
                 if turn_until and current_time >= turn_until:
                     turn_until = 0
-                    message = "w"
-                    drive_until = current_time + 1000
+                    if pending_turns:
+                        next_turn = pending_turns.pop(0)
+                        message = next_turn
+                        turn_until = current_time + ROTATE_TIME
+                        print(f"Queued rotation step: {message}")
+                    elif active_step is not None:
+                        new_row, new_col, new_direction = active_step
+                        active_step = None
+                        robot_direction = new_direction
+                        robot_row = new_row
+                        robot_col = new_col
+                        map_row = robot_row
+                        map_col = robot_col
+                        message = "w"
+                        drive_until = current_time + DRIVE_TIME
 
-                if moving and not turn_until and current_time >= drive_until:
+                if moving and not turn_until and not pending_turns and active_step is None and current_time >= drive_until:
                     if current_time - last_move_time >= MOVE_DELAY:
                         if path and path[0] == (robot_row, robot_col):
                             path.pop(0)
@@ -608,24 +633,22 @@ def main():
                                 else:
                                     new_direction = robot_direction
 
-                                if new_direction != robot_direction:
+                                turns = turn_commands_for(robot_direction, new_direction)
+                                if turns:
                                     old_direction = robot_direction
-                                    message = turn_command_for(old_direction, new_direction)
-                                    print(f"Direction changed: {old_direction} -> {new_direction}")
-                                    print(f"Generated message: {message}")
-                                    robot_direction = new_direction
-                                else:
-                                    message = "w"
-
-                                if message in ("a", "d"):
+                                    pending_turns = turns[1:]
+                                    active_step = (new_row, new_col, new_direction)
+                                    message = turns[0]
                                     turn_until = current_time + ROTATE_TIME
+                                    print(f"Direction changed: {old_direction} -> {new_direction}, turns={turns}")
                                 else:
+                                    robot_direction = new_direction
+                                    robot_row = new_row
+                                    robot_col = new_col
+                                    map_row = robot_row
+                                    map_col = robot_col
+                                    message = "w"
                                     drive_until = current_time + DRIVE_TIME
-
-                                robot_row = new_row
-                                robot_col = new_col
-                                map_row = robot_row
-                                map_col = robot_col
                         else:
                             moving = False
                             saved_target = None
